@@ -14,8 +14,361 @@ document.addEventListener('DOMContentLoaded', () => {
     const newAnalysisBtn = document.getElementById('newAnalysisBtn');
     const tryAgainBtn = document.getElementById('tryAgainBtn');
     const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+    const sendRemindersBtn = document.getElementById('sendRemindersBtn');
+    
+    // Authentication elements
+    const loginBtn = document.getElementById('loginBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const userInfo = document.getElementById('userInfo');
+    const userAvatar = document.getElementById('userAvatar');
+    const userName = document.getElementById('userName');
     
     let currentMeetingData = null;
+    let currentUser = null;
+
+    // Authentication Functions
+    function handleAuthStateChange(user) {
+        currentUser = user;
+        if (user) {
+            // User is signed in
+            loginBtn.style.display = 'none';
+            userInfo.style.display = 'flex';
+            userAvatar.src = user.photoURL || 'https://via.placeholder.com/32';
+            userName.textContent = user.displayName || user.email;
+            
+            console.log('User signed in:', user.email);
+        } else {
+            // User is signed out
+            loginBtn.style.display = 'flex';
+            userInfo.style.display = 'none';
+            currentUser = null;
+            
+            // Clear user-specific data
+            clearUserData();
+            
+            console.log('User signed out');
+        }
+    }
+
+    async function handleLogin() {
+        try {
+            const result = await window.signInWithPopup(window.auth, window.googleProvider);
+            console.log('Login successful:', result.user.email);
+        } catch (error) {
+            console.error('Login error:', error);
+            alert('Login failed: ' + error.message);
+        }
+    }
+
+    async function handleLogout() {
+        try {
+            await window.signOut(window.auth);
+            console.log('Logout successful');
+        } catch (error) {
+            console.error('Logout error:', error);
+            alert('Logout failed: ' + error.message);
+        }
+    }
+
+    // Get authentication token for API calls
+    async function getAuthToken() {
+        if (!currentUser) {
+            throw new Error('User not authenticated');
+        }
+        return await currentUser.getIdToken();
+    }
+
+    // Clear user-specific data when logging out
+    function clearUserData() {
+        // Clear meeting data
+        userMeetings = [];
+        filteredMeetings = [];
+        currentMeetingData = null;
+        
+        // Clear history UI
+        historyGrid.innerHTML = '';
+        historyGrid.style.display = 'none';
+        historyEmpty.style.display = 'none';
+        historyLoading.style.display = 'none';
+        
+        // Clear search and filters
+        historySearch.value = '';
+        historyTypeFilter.value = 'all';
+        
+        // Navigate back to upload section
+        navigateToUploadSection();
+        
+        // Reset header stats
+        document.getElementById('sessionCount').textContent = '0';
+        document.getElementById('minutesCount').textContent = '0';
+    }
+
+    // Navigate to upload section and update nav
+    function navigateToUploadSection() {
+        // Remove active from all nav items
+        document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+        // Add active to upload (first nav item)
+        document.querySelector('.nav-item').classList.add('active');
+        
+        // Hide all sections
+        uploadSection.style.display = 'block';
+        historySection.style.display = 'none';
+        resultsSection.style.display = 'none';
+        loadingSection.style.display = 'none';
+        errorSection.style.display = 'none';
+        
+        // Reset upload form
+        uploadForm.reset();
+        resetFileDisplay();
+    }
+
+    // History elements
+    const historySection = document.getElementById('historySection');
+    const historyGrid = document.getElementById('historyGrid');
+    const historyLoading = document.getElementById('historyLoading');
+    const historyEmpty = document.getElementById('historyEmpty');
+    const refreshHistory = document.getElementById('refreshHistory');
+    const historySearch = document.getElementById('historySearch');
+    const historyTypeFilter = document.getElementById('historyTypeFilter');
+
+    let userMeetings = [];
+    let filteredMeetings = [];
+
+    // Set up authentication listeners
+    window.onAuthStateChanged(window.auth, handleAuthStateChange);
+    loginBtn.addEventListener('click', handleLogin);
+    logoutBtn.addEventListener('click', handleLogout);
+
+    // Navigation functionality
+    function setupNavigation() {
+        const navItems = document.querySelectorAll('.nav-item');
+        const sections = {
+            'Upload': uploadSection,
+            'Analytics': null, // TODO: implement
+            'History': historySection,
+            'Settings': null  // TODO: implement
+        };
+
+        navItems.forEach(item => {
+            item.addEventListener('click', (e) => {
+                e.preventDefault();
+                
+                // Remove active class from all nav items
+                navItems.forEach(nav => nav.classList.remove('active'));
+                // Add active class to clicked item
+                item.classList.add('active');
+
+                // Hide all sections
+                Object.values(sections).forEach(section => {
+                    if (section) section.style.display = 'none';
+                });
+                resultsSection.style.display = 'none';
+                loadingSection.style.display = 'none';
+                errorSection.style.display = 'none';
+
+                // Show the selected section
+                const sectionName = item.querySelector('span').textContent;
+                const targetSection = sections[sectionName];
+                
+                if (targetSection) {
+                    targetSection.style.display = 'block';
+                    
+                    // Load data for specific sections
+                    if (sectionName === 'History' && currentUser) {
+                        loadUserHistory();
+                    }
+                } else {
+                    // Show upload section for unimplemented sections
+                    uploadSection.style.display = 'block';
+                }
+            });
+        });
+    }
+
+    // History functions
+    async function loadUserHistory() {
+        if (!currentUser) return;
+
+        try {
+            historyLoading.style.display = 'block';
+            historyGrid.style.display = 'none';
+            historyEmpty.style.display = 'none';
+
+            const token = await getAuthToken();
+            const response = await fetch('/api/meetings', {
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error('Failed to load meetings');
+            }
+
+            const data = await response.json();
+            userMeetings = data.meetings || [];
+            filteredMeetings = [...userMeetings];
+            
+            historyLoading.style.display = 'none';
+            
+            if (userMeetings.length === 0) {
+                historyEmpty.style.display = 'block';
+            } else {
+                historyGrid.style.display = 'grid';
+                renderMeetingsGrid();
+            }
+
+        } catch (error) {
+            console.error('Error loading history:', error);
+            historyLoading.style.display = 'none';
+            historyEmpty.style.display = 'block';
+        }
+    }
+
+    function renderMeetingsGrid() {
+        historyGrid.innerHTML = '';
+
+        filteredMeetings.forEach(meeting => {
+            const card = createMeetingCard(meeting);
+            historyGrid.appendChild(card);
+        });
+    }
+
+    function createMeetingCard(meeting) {
+        const card = document.createElement('div');
+        card.className = 'history-card';
+        card.onclick = () => openMeetingDetails(meeting);
+
+        const date = new Date(meeting.timestamp);
+        const formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+
+        const summary = meeting.analysis?.summary || 'No summary available';
+        const truncatedSummary = summary.length > 150 ? summary.substring(0, 150) + '...' : summary;
+
+        card.innerHTML = `
+            <div class="history-card-header">
+                <div>
+                    <div class="history-card-title">${meeting.fileName}</div>
+                    <div class="history-card-date">${formattedDate}</div>
+                </div>
+                <div class="history-card-menu">
+                    <button class="menu-btn" onclick="deleteMeeting(event, '${meeting.id}')">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="history-card-meta">
+                <div class="meta-item">
+                    <i class="fas fa-clock"></i>
+                    <span>${meeting.metadata?.duration || 'Unknown'}</span>
+                </div>
+                <div class="meta-item">
+                    <i class="fas fa-users"></i>
+                    <span>${meeting.metadata?.participantCount || 0} participants</span>
+                </div>
+                <div class="meta-item">
+                    <i class="fas fa-tasks"></i>
+                    <span>${meeting.metadata?.actionItemCount || 0} actions</span>
+                </div>
+            </div>
+            <div class="history-card-summary">${truncatedSummary}</div>
+            <div class="history-card-tags">
+                <span class="tag type-${meeting.metadata?.meetingType || 'other'}">${(meeting.metadata?.meetingType || 'other').replace('-', ' ')}</span>
+                <span class="tag sentiment-${meeting.metadata?.sentiment || 'neutral'}">${meeting.metadata?.sentiment || 'neutral'}</span>
+            </div>
+        `;
+
+        return card;
+    }
+
+    function openMeetingDetails(meeting) {
+        // Set current meeting data and display results
+        currentMeetingData = meeting.analysis;
+        displayResults(meeting.analysis);
+        
+        // Switch to upload section to show results
+        document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+        document.querySelector('.nav-item').classList.add('active'); // First nav item (Upload)
+        
+        historySection.style.display = 'none';
+        uploadSection.style.display = 'none';
+        resultsSection.style.display = 'block';
+    }
+
+    async function deleteMeeting(event, meetingId) {
+        event.stopPropagation();
+        
+        if (!confirm('Are you sure you want to delete this meeting?')) {
+            return;
+        }
+
+        try {
+            const token = await getAuthToken();
+            const response = await fetch(`/api/meetings/${meetingId}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (response.ok) {
+                // Remove from local arrays
+                userMeetings = userMeetings.filter(m => m.id !== meetingId);
+                filteredMeetings = filteredMeetings.filter(m => m.id !== meetingId);
+                
+                // Re-render grid
+                if (filteredMeetings.length === 0) {
+                    historyGrid.style.display = 'none';
+                    historyEmpty.style.display = 'block';
+                } else {
+                    renderMeetingsGrid();
+                }
+            } else {
+                alert('Failed to delete meeting');
+            }
+        } catch (error) {
+            console.error('Error deleting meeting:', error);
+            alert('Failed to delete meeting');
+        }
+    }
+
+    function filterMeetings() {
+        const searchTerm = historySearch.value.toLowerCase();
+        const typeFilter = historyTypeFilter.value;
+
+        filteredMeetings = userMeetings.filter(meeting => {
+            const matchesSearch = !searchTerm || 
+                meeting.fileName.toLowerCase().includes(searchTerm) ||
+                (meeting.analysis?.summary || '').toLowerCase().includes(searchTerm);
+            
+            const matchesType = typeFilter === 'all' || 
+                meeting.metadata?.meetingType === typeFilter;
+
+            return matchesSearch && matchesType;
+        });
+
+        if (filteredMeetings.length === 0 && userMeetings.length > 0) {
+            historyGrid.innerHTML = '<div class="empty-state"><h3>No meetings match your search</h3></div>';
+        } else {
+            renderMeetingsGrid();
+        }
+    }
+
+    // Global function for upload button in empty state
+    window.showUploadSection = function() {
+        document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+        document.querySelector('.nav-item').classList.add('active');
+        
+        historySection.style.display = 'none';
+        uploadSection.style.display = 'block';
+    };
+
+
+    // Set up navigation and history event listeners
+    setupNavigation();
+    refreshHistory.addEventListener('click', loadUserHistory);
+    historySearch.addEventListener('input', filterMeetings);
+    historyTypeFilter.addEventListener('change', filterMeetings);
 
     // Drag and drop functionality
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
@@ -86,6 +439,12 @@ document.addEventListener('DOMContentLoaded', () => {
         analyzeBtn.disabled = true;
     }
 
+    // Initialize email display on page load
+    document.addEventListener('DOMContentLoaded', () => {
+        renderEmailsList();
+        updateEmailsDisplay();
+    });
+
     removeFile.addEventListener('click', (e) => {
         e.stopPropagation();
         uploadForm.reset();
@@ -94,6 +453,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     uploadForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        
+        // Check if user is authenticated
+        if (!currentUser) {
+            showError('Please sign in to analyze meetings');
+            return;
+        }
         
         const file = audioFile.files[0];
         if (!file) {
@@ -127,8 +492,14 @@ document.addEventListener('DOMContentLoaded', () => {
             : 'This may take a few moments depending on the length of your recording';
 
         try {
+            // Get authentication token
+            const token = await getAuthToken();
+            
             const response = await fetch('/api/analyze-meeting', {
                 method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                },
                 body: formData
             });
 
@@ -764,4 +1135,257 @@ document.addEventListener('DOMContentLoaded', () => {
         const date = new Date().toISOString().split('T')[0];
         doc.save(`meeting-analysis-${date}.pdf`);
     }
+
+    // Reminder Modal Functionality
+    const reminderModal = document.getElementById('reminderModal');
+    const reminderModalClose = document.getElementById('reminderModalClose');
+    const cancelReminderBtn = document.getElementById('cancelReminderBtn');
+    const sendRemindersNowBtn = document.getElementById('sendRemindersNowBtn');
+    const actionItemsTableBody = document.getElementById('actionItemsTableBody');
+    const selectAllItems = document.getElementById('selectAllItems');
+    const selectedCount = document.getElementById('selectedCount');
+    const selectedCountFooter = document.getElementById('selectedCountFooter');
+    const reminderModalEmpty = document.getElementById('reminderModalEmpty');
+
+    // Add event listener for Send Reminders button
+    sendRemindersBtn.addEventListener('click', () => {
+        if (currentMeetingData && currentMeetingData.action_items) {
+            openReminderModal(currentMeetingData.action_items);
+        } else {
+            alert('No action items found in this meeting.');
+        }
+    });
+
+    function openReminderModal(actionItems) {
+        if (!actionItems || actionItems.length === 0) {
+            actionItemsTableBody.style.display = 'none';
+            reminderModalEmpty.style.display = 'block';
+        } else {
+            reminderModalEmpty.style.display = 'none';
+            actionItemsTableBody.style.display = 'table-row-group';
+            populateActionItemsTable(actionItems);
+        }
+        
+        reminderModal.style.display = 'flex';
+        updateSelectedCount();
+    }
+
+    function populateActionItemsTable(actionItems) {
+        actionItemsTableBody.innerHTML = '';
+        
+        actionItems.forEach((item, index) => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td class="checkbox-col">
+                    <input type="checkbox" class="action-item-checkbox" data-index="${index}">
+                </td>
+                <td class="assignee-col">
+                    <div class="assignee-name">${item.assigned_to || 'Unassigned'}</div>
+                </td>
+                <td class="task-col">
+                    <div class="task-text">${item.task}</div>
+                    ${item.priority ? `<span class="task-priority priority-${item.priority.toLowerCase().replace(' ', '-')}">${item.priority}</span>` : ''}
+                </td>
+                <td class="email-col">
+                    <input type="email" class="email-input" placeholder="Enter email address" data-index="${index}">
+                </td>
+            `;
+            actionItemsTableBody.appendChild(row);
+        });
+
+        // Add event listeners for checkboxes
+        const checkboxes = document.querySelectorAll('.action-item-checkbox');
+        checkboxes.forEach(checkbox => {
+            checkbox.addEventListener('change', () => {
+                updateSelectedCount();
+                updateEmailInputState(checkbox);
+            });
+        });
+
+        // Add event listener for select all checkbox
+        selectAllItems.addEventListener('change', () => {
+            const isChecked = selectAllItems.checked;
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = isChecked;
+                updateEmailInputState(checkbox);
+            });
+            updateSelectedCount();
+        });
+
+        // Add event listeners for email inputs
+        const emailInputs = document.querySelectorAll('.email-input');
+        emailInputs.forEach(input => {
+            input.addEventListener('input', () => {
+                const checkbox = document.querySelector(`.action-item-checkbox[data-index="${input.dataset.index}"]`);
+                if (input.value.trim() && !checkbox.checked) {
+                    checkbox.checked = true;
+                    updateSelectedCount();
+                }
+            });
+        });
+    }
+
+    function updateEmailInputState(checkbox) {
+        const emailInput = document.querySelector(`.email-input[data-index="${checkbox.dataset.index}"]`);
+        if (emailInput) {
+            emailInput.disabled = !checkbox.checked;
+            if (!checkbox.checked) {
+                emailInput.value = '';
+            }
+        }
+    }
+
+    function updateSelectedCount() {
+        const checkedBoxes = document.querySelectorAll('.action-item-checkbox:checked').length;
+        selectedCount.textContent = checkedBoxes;
+        selectedCountFooter.textContent = checkedBoxes;
+        
+        sendRemindersNowBtn.disabled = checkedBoxes === 0;
+        
+        // Update select all checkbox state
+        const totalCheckboxes = document.querySelectorAll('.action-item-checkbox').length;
+        if (checkedBoxes === 0) {
+            selectAllItems.indeterminate = false;
+            selectAllItems.checked = false;
+        } else if (checkedBoxes === totalCheckboxes) {
+            selectAllItems.indeterminate = false;
+            selectAllItems.checked = true;
+        } else {
+            selectAllItems.indeterminate = true;
+            selectAllItems.checked = false;
+        }
+    }
+
+    function closeReminderModal() {
+        reminderModal.style.display = 'none';
+        // Reset form state
+        const checkboxes = document.querySelectorAll('.action-item-checkbox');
+        checkboxes.forEach(checkbox => {
+            checkbox.checked = false;
+            updateEmailInputState(checkbox);
+        });
+        selectAllItems.checked = false;
+        selectAllItems.indeterminate = false;
+        updateSelectedCount();
+    }
+
+    // Modal close event listeners
+    reminderModalClose.addEventListener('click', closeReminderModal);
+    cancelReminderBtn.addEventListener('click', closeReminderModal);
+    
+    // Close modal when clicking outside
+    reminderModal.addEventListener('click', (e) => {
+        if (e.target === reminderModal) {
+            closeReminderModal();
+        }
+    });
+
+    // Send reminders functionality
+    sendRemindersNowBtn.addEventListener('click', async () => {
+        if (!currentUser) {
+            alert('Please sign in to send reminders.');
+            return;
+        }
+
+        const checkedBoxes = document.querySelectorAll('.action-item-checkbox:checked');
+        if (checkedBoxes.length === 0) {
+            alert('Please select at least one action item to send reminders for.');
+            return;
+        }
+
+        // Validate email addresses
+        const selectedItems = [];
+        let hasValidationErrors = false;
+
+        checkedBoxes.forEach(checkbox => {
+            const index = parseInt(checkbox.dataset.index);
+            const emailInput = document.querySelector(`.email-input[data-index="${index}"]`);
+            const email = emailInput.value.trim();
+            
+            if (!email) {
+                emailInput.style.borderColor = '#ef4444';
+                hasValidationErrors = true;
+                return;
+            }
+            
+            // Basic email validation
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
+                emailInput.style.borderColor = '#ef4444';
+                hasValidationErrors = true;
+                return;
+            }
+            
+            emailInput.style.borderColor = '#d1d5db';
+            
+            if (currentMeetingData && currentMeetingData.action_items) {
+                const actionItem = currentMeetingData.action_items[index];
+                selectedItems.push({
+                    ...actionItem,
+                    email: email
+                });
+            }
+        });
+
+        if (hasValidationErrors) {
+            alert('Please enter valid email addresses for all selected action items.');
+            return;
+        }
+
+        // Show loading state
+        sendRemindersNowBtn.disabled = true;
+        sendRemindersNowBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+
+        try {
+            // Prepare the request data
+            const emailData = {
+                meetingId: currentMeetingData.meetingId || null, // Allow null if not available
+                selectedItems: selectedItems,
+                meetingData: {
+                    fileName: 'Meeting Analysis',
+                    date: new Date().toISOString(),
+                    summary: currentMeetingData.summary || null
+                }
+            };
+
+            console.log('Sending reminder request:', emailData); // Debug log
+
+            const token = await getAuthToken();
+            const response = await fetch('/api/send-reminders', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(emailData)
+            });
+
+            console.log('Response status:', response.status); // Debug log
+            console.log('Response headers:', response.headers); // Debug log
+
+            if (!response.ok) {
+                const text = await response.text();
+                console.error('Response text:', text);
+                throw new Error(`HTTP ${response.status}: ${text}`);
+            }
+
+            const result = await response.json();
+
+            if (response.ok) {
+                alert(`Reminders sent successfully to ${selectedItems.length} recipient(s)!`);
+                closeReminderModal();
+            } else {
+                throw new Error(result.error || 'Failed to send reminders');
+            }
+
+        } catch (error) {
+            console.error('Error sending reminders:', error);
+            alert('Failed to send reminders: ' + error.message);
+        } finally {
+            // Reset button state
+            sendRemindersNowBtn.disabled = false;
+            sendRemindersNowBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Reminders (<span id="selectedCountFooter">0</span>)';
+            updateSelectedCount(); // This will update the counter in the button
+        }
+    });
 });
