@@ -24,12 +24,18 @@ body {
 }
 
 .header-content {
-    max-width: 1400px;
+    max-width: 1600px;
     margin: 0 auto;
     padding: 0 2rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 3rem;
 }
 
 .logo {
@@ -74,53 +80,54 @@ body {
 
 /* Dashboard Layout */
 .dashboard {
-    display: flex;
     min-height: calc(100vh - 80px);
 }
 
-/* Sidebar */
-.sidebar {
-    width: 280px;
-    background: white;
-    padding: 2rem 0;
-    box-shadow: 2px 0 12px rgba(0,0,0,0.05);
-}
-
+/* Horizontal Navigation in Header */
 .nav-menu {
     display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: 0.5rem;
-    padding: 0 1.5rem;
 }
 
 .nav-item {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: 0.875rem 1rem;
-    color: #64748b;
+    gap: 0.5rem;
+    padding: 0.65rem 1.25rem;
+    color: rgba(255, 255, 255, 0.8);
     text-decoration: none;
-    border-radius: 0.75rem;
+    border-radius: 0.5rem;
     transition: all 0.2s;
     font-weight: 500;
+    cursor: pointer;
+    font-size: 0.95rem;
+    border: 2px solid transparent;
 }
 
-.nav-item:hover,
-.nav-item.active {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+.nav-item:hover {
+    background: rgba(255, 255, 255, 0.1);
     color: white;
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.nav-item.active {
+    background: rgba(255, 255, 255, 0.95);
+    color: #667eea;
+    font-weight: 600;
+    border-color: rgba(255, 255, 255, 0.95);
 }
 
 .nav-item i {
-    font-size: 1.25rem;
-    width: 20px;
+    font-size: 1rem;
 }
 
 /* Main Content */
 .main-content {
-    flex: 1;
+    max-width: 1600px;
+    margin: 0 auto;
     padding: 2rem;
-    overflow-y: auto;
+    width: 100%;
 }
 
 .section {
@@ -522,6 +529,29 @@ body {
 .expand-btn:hover {
     background: #e5e7eb;
     color: #374151;
+}
+
+.edit-btn {
+    background: #3b82f6;
+    border: none;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    color: white;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+}
+
+.edit-btn:hover {
+    background: #2563eb;
+    transform: translateY(-1px);
+}
+
+.edit-btn i {
+    font-size: 0.875rem;
 }
 
 .card-body {

@@ -14,10 +14,25 @@
     <!-- Header -->
     <header class="header">
         <div class="header-content">
-            <div class="logo">
-                <i class="fas fa-chart-line"></i>
-                <span>Meeting Analytics</span>
+            <div class="header-left">
+                <div class="logo">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Meeting Analytics</span>
+                </div>
+
+                <!-- Horizontal Navigation -->
+                <nav class="nav-menu">
+                    <a href="#" class="nav-item active" data-section="upload">
+                        <i class="fas fa-upload"></i>
+                        <span>Upload</span>
+                    </a>
+                    <a href="#" class="nav-item" data-section="history">
+                        <i class="fas fa-history"></i>
+                        <span>History</span>
+                    </a>
+                </nav>
             </div>
+
             <div class="header-right">
                 <div class="header-stats">
                     <div class="stat-item">
@@ -25,11 +40,11 @@
                         <span class="stat-value" id="sessionCount">0</span>
                     </div>
                     <div class="stat-item">
-                        <span class="stat-label">Minutes Processed</span>
+                        <span class="stat-label">Minutes</span>
                         <span class="stat-value" id="minutesCount">0</span>
                     </div>
                 </div>
-                
+
                 <!-- Authentication Area -->
                 <div class="auth-area">
                     <!-- When not logged in -->
@@ -37,7 +52,7 @@
                         <i class="fab fa-google"></i>
                         Sign in with Google
                     </button>
-                    
+
                     <!-- When logged in (hidden by default) -->
                     <div id="userInfo" class="user-info" style="display: none;">
                         <img id="userAvatar" class="user-avatar" src="" alt="User Avatar">
@@ -55,27 +70,6 @@
     </header>
 
     <div class="dashboard">
-        <!-- Sidebar -->
-        <aside class="sidebar">
-            <nav class="nav-menu">
-                <a href="#" class="nav-item active">
-                    <i class="fas fa-upload"></i>
-                    <span>Upload</span>
-                </a>
-                <a href="#" class="nav-item">
-                    <i class="fas fa-chart-bar"></i>
-                    <span>Analytics</span>
-                </a>
-                <a href="#" class="nav-item">
-                    <i class="fas fa-history"></i>
-                    <span>History</span>
-                </a>
-                <a href="#" class="nav-item">
-                    <i class="fas fa-cog"></i>
-                    <span>Settings</span>
-                </a>
-            </nav>
-        </aside>
 
         <!-- Main Content -->
         <main class="main-content">
@@ -217,9 +211,12 @@
                     <div class="content-card">
                         <div class="card-header">
                             <h3><i class="fas fa-file-alt"></i> Executive Summary</h3>
+                            <button class="edit-btn" id="editSummaryBtn" title="Edit Summary">
+                                <i class="fas fa-edit"></i>
+                            </button>
                         </div>
                         <div class="card-body">
-                            <div id="summary" class="summary-text"></div>
+                            <div id="summary" class="summary-text" contenteditable="true" style="outline: none; padding: 8px; border-radius: 4px; transition: background-color 0.2s;"></div>
                         </div>
                     </div>
 

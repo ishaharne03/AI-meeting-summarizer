@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let currentMeetingData = null;
     let currentUser = null;
+    let editedSummary = null; // Store edited summary
 
     // Authentication Functions
     function handleAuthStateChange(user) {
@@ -142,44 +143,35 @@ document.addEventListener('DOMContentLoaded', () => {
     // Navigation functionality
     function setupNavigation() {
         const navItems = document.querySelectorAll('.nav-item');
-        const sections = {
-            'Upload': uploadSection,
-            'Analytics': null, // TODO: implement
-            'History': historySection,
-            'Settings': null  // TODO: implement
-        };
 
         navItems.forEach(item => {
             item.addEventListener('click', (e) => {
                 e.preventDefault();
-                
+
                 // Remove active class from all nav items
                 navItems.forEach(nav => nav.classList.remove('active'));
                 // Add active class to clicked item
                 item.classList.add('active');
 
                 // Hide all sections
-                Object.values(sections).forEach(section => {
-                    if (section) section.style.display = 'none';
-                });
+                uploadSection.style.display = 'none';
+                historySection.style.display = 'none';
                 resultsSection.style.display = 'none';
                 loadingSection.style.display = 'none';
                 errorSection.style.display = 'none';
 
+                // Get section from data attribute
+                const sectionName = item.dataset.section;
+
                 // Show the selected section
-                const sectionName = item.querySelector('span').textContent;
-                const targetSection = sections[sectionName];
-                
-                if (targetSection) {
-                    targetSection.style.display = 'block';
-                    
-                    // Load data for specific sections
-                    if (sectionName === 'History' && currentUser) {
+                if (sectionName === 'upload') {
+                    uploadSection.style.display = 'block';
+                } else if (sectionName === 'history') {
+                    historySection.style.display = 'block';
+                    // Load data for history section
+                    if (currentUser) {
                         loadUserHistory();
                     }
-                } else {
-                    // Show upload section for unimplemented sections
-                    uploadSection.style.display = 'block';
                 }
             });
         });
@@ -536,7 +528,25 @@ document.addEventListener('DOMContentLoaded', () => {
             transcriptDiv.innerHTML = '<p style="color: #999;">No transcript available</p>';
         }
 
-        document.getElementById('summary').textContent = data.summary || 'No summary available';
+        const summaryDiv = document.getElementById('summary');
+        summaryDiv.textContent = data.summary || 'No summary available';
+        editedSummary = data.summary; // Initialize with original summary
+
+        // Add focus/blur effects for better UX
+        summaryDiv.addEventListener('focus', function() {
+            this.style.backgroundColor = '#f0f9ff';
+            this.style.border = '1px solid #3b82f6';
+        });
+
+        summaryDiv.addEventListener('blur', function() {
+            this.style.backgroundColor = 'transparent';
+            this.style.border = '1px solid transparent';
+            editedSummary = this.textContent; // Save edited content
+        });
+
+        summaryDiv.addEventListener('input', function() {
+            editedSummary = this.textContent; // Update on every change
+        });
 
         const keyPointsList = document.getElementById('keyPoints');
         keyPointsList.innerHTML = '';
@@ -856,6 +866,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resultsSection.style.display = 'none';
         errorSection.style.display = 'none';
         currentMeetingData = null;
+        editedSummary = null; // Reset edited summary
     }
 
     downloadPdfBtn.addEventListener('click', () => {
@@ -866,36 +877,89 @@ document.addEventListener('DOMContentLoaded', () => {
     function generatePDF(data) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
-        
+
         let yPosition = 20;
         const lineHeight = 7;
         const pageHeight = 280;
         const leftMargin = 20;
         const rightMargin = 190;
         const contentWidth = rightMargin - leftMargin;
+        let pageNumber = 1;
+
+        // Helper function to add header and footer
+        function addHeaderFooter() {
+            // Header - Colored banner
+            doc.setFillColor(59, 130, 246); // Blue color
+            doc.rect(0, 0, 210, 15, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'bold');
+            doc.text('Meeting Analytics Report', leftMargin, 10);
+
+            // Footer
+            doc.setTextColor(150, 150, 150);
+            doc.setFontSize(8);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Page ${pageNumber}`, 105, 290, { align: 'center' });
+            doc.text(`Generated on ${new Date().toLocaleDateString()}`, leftMargin, 290);
+            doc.text('AI Meeting Summarizer', 190, 290, { align: 'right' });
+
+            // Reset to default
+            doc.setTextColor(0, 0, 0);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+        }
+
+        // Helper function to draw section separator
+        function drawSectionSeparator() {
+            doc.setDrawColor(59, 130, 246);
+            doc.setLineWidth(0.5);
+            doc.line(leftMargin, yPosition - 3, rightMargin, yPosition - 3);
+        }
+
+        // Helper function to check and add new page
+        function checkAndAddPage(spaceNeeded = 20) {
+            if (yPosition > pageHeight - spaceNeeded) {
+                doc.addPage();
+                pageNumber++;
+                addHeaderFooter();
+                yPosition = 25;
+                return true;
+            }
+            return false;
+        }
+
+        // Add header/footer to first page
+        addHeaderFooter();
+        yPosition = 25;
         
-        // Title
-        doc.setFontSize(20);
-        doc.setFont(undefined, 'bold');
-        doc.text('Meeting Analysis Report', leftMargin, yPosition);
-        yPosition += 15;
-        
-        // Date
-        doc.setFontSize(10);
-        doc.setFont(undefined, 'normal');
-        doc.setTextColor(100);
-        doc.text(`Generated: ${new Date().toLocaleString()}`, leftMargin, yPosition);
-        doc.setTextColor(0);
+        // Title Section
+        doc.setFontSize(22);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(31, 41, 55);
+        doc.text('Meeting Summary', leftMargin, yPosition);
         yPosition += 10;
-        
-        // Meeting Details
-        doc.setFontSize(14);
-        doc.setFont(undefined, 'bold');
-        doc.text('Meeting Details', leftMargin, yPosition);
-        yPosition += 8;
-        
+
+        // Date and info
         doc.setFontSize(10);
-        doc.setFont(undefined, 'normal');
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 100, 100);
+        doc.text(`Report generated: ${new Date().toLocaleString()}`, leftMargin, yPosition);
+        doc.setTextColor(0, 0, 0);
+        yPosition += 15;
+
+        // Meeting Details Section
+        drawSectionSeparator();
+        yPosition += 5;
+        doc.setFontSize(16);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(59, 130, 246);
+        doc.text('Meeting Details', leftMargin, yPosition);
+        doc.setTextColor(0, 0, 0);
+        yPosition += 10;
+
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
         doc.text(`Duration: ${data.duration || 'Not specified'}`, leftMargin, yPosition);
         yPosition += lineHeight;
         doc.text(`Type: ${data.meeting_type || 'Other'}`, leftMargin, yPosition);
@@ -905,232 +969,237 @@ document.addEventListener('DOMContentLoaded', () => {
         doc.text(`Follow-up Required: ${data.follow_up_required ? 'Yes' : 'No'}`, leftMargin, yPosition);
         yPosition += 12;
         
-        // Participants
+        // Participants Section
         if (data.participants && data.participants.length > 0) {
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
+            checkAndAddPage(25);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(59, 130, 246);
             doc.text('Participants', leftMargin, yPosition);
-            yPosition += 8;
-            
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
             doc.setFontSize(10);
-            doc.setFont(undefined, 'normal');
+            doc.setFont('helvetica', 'normal');
             const participantsText = data.participants.join(', ');
             const participantLines = doc.splitTextToSize(participantsText, contentWidth);
             participantLines.forEach(line => {
-                if (yPosition > pageHeight) {
-                    doc.addPage();
-                    yPosition = 20;
-                }
+                checkAndAddPage();
                 doc.text(line, leftMargin, yPosition);
                 yPosition += lineHeight;
             });
-            yPosition += 5;
+            yPosition += 8;
         }
         
-        // Summary
-        if (data.summary) {
-            if (yPosition > pageHeight - 30) {
-                doc.addPage();
-                yPosition = 20;
-            }
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
-            doc.text('Summary', leftMargin, yPosition);
-            yPosition += 8;
-            
+        // Executive Summary Section - Use edited summary if available
+        const summaryToUse = editedSummary || data.summary;
+        if (summaryToUse) {
+            checkAndAddPage(30);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(59, 130, 246);
+            doc.text('Executive Summary', leftMargin, yPosition);
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
+            // Add background for summary
+            doc.setFillColor(243, 244, 246);
+            const summaryLines = doc.splitTextToSize(summaryToUse, contentWidth - 10);
+            const summaryHeight = summaryLines.length * lineHeight + 6;
+            doc.roundedRect(leftMargin - 2, yPosition - 5, contentWidth + 4, summaryHeight, 2, 2, 'F');
+
             doc.setFontSize(10);
-            doc.setFont(undefined, 'normal');
-            const summaryLines = doc.splitTextToSize(data.summary, contentWidth);
+            doc.setFont('helvetica', 'normal');
             summaryLines.forEach(line => {
-                if (yPosition > pageHeight) {
-                    doc.addPage();
-                    yPosition = 20;
-                }
-                doc.text(line, leftMargin, yPosition);
+                checkAndAddPage();
+                doc.text(line, leftMargin + 3, yPosition);
                 yPosition += lineHeight;
             });
-            yPosition += 5;
+            yPosition += 10;
         }
         
-        // Key Points
+        // Key Discussion Points Section
         if (data.key_points && data.key_points.length > 0) {
-            if (yPosition > pageHeight - 20) {
-                doc.addPage();
-                yPosition = 20;
-            }
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
-            doc.text('Key Points', leftMargin, yPosition);
-            yPosition += 8;
-            
+            checkAndAddPage(25);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(59, 130, 246);
+            doc.text('Key Discussion Points', leftMargin, yPosition);
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
             doc.setFontSize(10);
-            doc.setFont(undefined, 'normal');
+            doc.setFont('helvetica', 'normal');
             data.key_points.forEach((point, index) => {
-                const pointLines = doc.splitTextToSize(`${index + 1}. ${point}`, contentWidth - 5);
-                pointLines.forEach(line => {
-                    if (yPosition > pageHeight) {
-                        doc.addPage();
-                        yPosition = 20;
-                    }
-                    doc.text(line, leftMargin + 2, yPosition);
+                checkAndAddPage();
+                // Add bullet point with circle
+                doc.setFillColor(59, 130, 246);
+                doc.circle(leftMargin + 2, yPosition - 1.5, 1, 'F');
+
+                const pointLines = doc.splitTextToSize(point, contentWidth - 10);
+                pointLines.forEach((line, lineIndex) => {
+                    if (lineIndex > 0) checkAndAddPage();
+                    doc.text(line, leftMargin + 6, yPosition);
                     yPosition += lineHeight;
                 });
+                yPosition += 2;
             });
-            yPosition += 5;
+            yPosition += 6;
         }
         
-        // Action Items
+        // Action Items Section
         if (data.action_items && data.action_items.length > 0) {
-            if (yPosition > pageHeight - 20) {
-                doc.addPage();
-                yPosition = 20;
-            }
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
+            checkAndAddPage(25);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(59, 130, 246);
             doc.text('Action Items', leftMargin, yPosition);
-            yPosition += 8;
-            
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
             doc.setFontSize(10);
             data.action_items.forEach((item, index) => {
-                if (yPosition > pageHeight - 15) {
-                    doc.addPage();
-                    yPosition = 20;
-                }
-                
-                doc.setFont(undefined, 'bold');
-                doc.text(`${index + 1}. ${item.task}`, leftMargin + 2, yPosition);
+                checkAndAddPage(20);
+
+                // Add light background box for each action item
+                const boxHeight = 18 + (item.context ? 7 : 0);
+                doc.setFillColor(249, 250, 251);
+                doc.roundedRect(leftMargin, yPosition - 4, contentWidth, boxHeight, 1, 1, 'F');
+
+                doc.setFont('helvetica', 'bold');
+                doc.setTextColor(31, 41, 55);
+                doc.text(`${index + 1}. ${item.task}`, leftMargin + 3, yPosition);
                 yPosition += lineHeight;
-                
-                doc.setFont(undefined, 'normal');
-                doc.text(`   Assigned to: ${item.assigned_to}`, leftMargin + 2, yPosition);
+
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9);
+                doc.setTextColor(75, 85, 99);
+                doc.text(`Assigned to: ${item.assigned_to}`, leftMargin + 3, yPosition);
                 yPosition += lineHeight;
-                doc.text(`   Due: ${item.due_date} | Priority: ${item.priority}`, leftMargin + 2, yPosition);
+
+                // Priority with color coding
+                let priorityColor = [107, 114, 128]; // default gray
+                const priority = (item.priority || 'Not specified').toLowerCase();
+                if (priority.includes('high')) priorityColor = [239, 68, 68]; // red
+                else if (priority.includes('medium')) priorityColor = [245, 158, 11]; // orange
+                else if (priority.includes('low')) priorityColor = [34, 197, 94]; // green
+
+                doc.text(`Due: ${item.due_date}`, leftMargin + 3, yPosition);
+                doc.setTextColor(...priorityColor);
+                doc.text(`Priority: ${item.priority || 'Not specified'}`, leftMargin + 60, yPosition);
+                doc.setTextColor(0, 0, 0);
                 yPosition += lineHeight;
-                
+
                 if (item.context) {
-                    const contextLines = doc.splitTextToSize(`   Context: ${item.context}`, contentWidth - 10);
+                    doc.setFontSize(9);
+                    const contextLines = doc.splitTextToSize(`Context: ${item.context}`, contentWidth - 10);
                     contextLines.forEach(line => {
-                        if (yPosition > pageHeight) {
-                            doc.addPage();
-                            yPosition = 20;
-                        }
-                        doc.text(line, leftMargin + 2, yPosition);
+                        checkAndAddPage();
+                        doc.text(line, leftMargin + 3, yPosition);
                         yPosition += lineHeight;
                     });
                 }
-                yPosition += 3;
+                yPosition += 7;
             });
             yPosition += 5;
         }
         
-        // Decisions
+        // Decisions Made Section
         if (data.decisions && data.decisions.length > 0) {
-            if (yPosition > pageHeight - 20) {
-                doc.addPage();
-                yPosition = 20;
-            }
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
+            checkAndAddPage(25);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(59, 130, 246);
             doc.text('Decisions Made', leftMargin, yPosition);
-            yPosition += 8;
-            
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
             doc.setFontSize(10);
-            doc.setFont(undefined, 'normal');
+            doc.setFont('helvetica', 'normal');
             data.decisions.forEach((decision, index) => {
-                const decisionLines = doc.splitTextToSize(`${index + 1}. ${decision}`, contentWidth - 5);
-                decisionLines.forEach(line => {
-                    if (yPosition > pageHeight) {
-                        doc.addPage();
-                        yPosition = 20;
-                    }
-                    doc.text(line, leftMargin + 2, yPosition);
+                checkAndAddPage();
+                doc.setFillColor(34, 197, 94); // Green
+                doc.circle(leftMargin + 2, yPosition - 1.5, 1, 'F');
+
+                const decisionLines = doc.splitTextToSize(decision, contentWidth - 10);
+                decisionLines.forEach((line, lineIndex) => {
+                    if (lineIndex > 0) checkAndAddPage();
+                    doc.text(line, leftMargin + 6, yPosition);
                     yPosition += lineHeight;
                 });
+                yPosition += 2;
             });
-            yPosition += 5;
+            yPosition += 6;
         }
-        
-        // Risks
+
+        // Risks & Concerns Section
         if (data.risks_identified && data.risks_identified.length > 0) {
-            if (yPosition > pageHeight - 20) {
-                doc.addPage();
-                yPosition = 20;
-            }
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
+            checkAndAddPage(25);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(239, 68, 68); // Red for risks
             doc.text('Risks & Concerns', leftMargin, yPosition);
-            yPosition += 8;
-            
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
             doc.setFontSize(10);
-            doc.setFont(undefined, 'normal');
+            doc.setFont('helvetica', 'normal');
             data.risks_identified.forEach((risk, index) => {
-                const riskLines = doc.splitTextToSize(`${index + 1}. ${risk}`, contentWidth - 5);
-                riskLines.forEach(line => {
-                    if (yPosition > pageHeight) {
-                        doc.addPage();
-                        yPosition = 20;
-                    }
-                    doc.text(line, leftMargin + 2, yPosition);
+                checkAndAddPage();
+                doc.setFillColor(239, 68, 68); // Red
+                doc.circle(leftMargin + 2, yPosition - 1.5, 1, 'F');
+
+                const riskLines = doc.splitTextToSize(risk, contentWidth - 10);
+                riskLines.forEach((line, lineIndex) => {
+                    if (lineIndex > 0) checkAndAddPage();
+                    doc.text(line, leftMargin + 6, yPosition);
                     yPosition += lineHeight;
                 });
+                yPosition += 2;
             });
-            yPosition += 5;
+            yPosition += 6;
         }
-        
-        // Next Steps
+
+        // Next Steps Section
         if (data.next_steps) {
-            if (yPosition > pageHeight - 20) {
-                doc.addPage();
-                yPosition = 20;
-            }
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
+            checkAndAddPage(25);
+            drawSectionSeparator();
+            yPosition += 5;
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(59, 130, 246);
             doc.text('Next Steps', leftMargin, yPosition);
-            yPosition += 8;
-            
+            doc.setTextColor(0, 0, 0);
+            yPosition += 10;
+
+            // Add background for next steps
+            doc.setFillColor(243, 244, 246);
+            const nextStepsLines = doc.splitTextToSize(data.next_steps, contentWidth - 10);
+            const nextStepsHeight = nextStepsLines.length * lineHeight + 6;
+            doc.roundedRect(leftMargin - 2, yPosition - 5, contentWidth + 4, nextStepsHeight, 2, 2, 'F');
+
             doc.setFontSize(10);
-            doc.setFont(undefined, 'normal');
-            const nextStepsLines = doc.splitTextToSize(data.next_steps, contentWidth);
+            doc.setFont('helvetica', 'normal');
             nextStepsLines.forEach(line => {
-                if (yPosition > pageHeight) {
-                    doc.addPage();
-                    yPosition = 20;
-                }
-                doc.text(line, leftMargin, yPosition);
+                checkAndAddPage();
+                doc.text(line, leftMargin + 3, yPosition);
                 yPosition += lineHeight;
             });
-            yPosition += 5;
+            yPosition += 8;
         }
-        
-        // Transcript (on new page)
-        if (data.transcript) {
-            doc.addPage();
-            yPosition = 20;
-            
-            doc.setFontSize(14);
-            doc.setFont(undefined, 'bold');
-            doc.text('Full Transcript', leftMargin, yPosition);
-            yPosition += 10;
-            
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            const transcriptLines = doc.splitTextToSize(data.transcript, contentWidth);
-            transcriptLines.forEach(line => {
-                if (yPosition > pageHeight) {
-                    doc.addPage();
-                    yPosition = 20;
-                }
-                doc.text(line, leftMargin, yPosition);
-                yPosition += 6;
-            });
-        }
-        
+
         // Save the PDF
         const date = new Date().toISOString().split('T')[0];
         doc.save(`meeting-analysis-${date}.pdf`);
